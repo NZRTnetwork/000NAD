@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NZRT Activity Dashboard</title>
+<style>
+  :root{
+    --bg:#e4e7ec; --panel:#ffffff; --panel-2:#eef1f5; --line:#d0d5dd;
+    --text:#1f2937; --muted:#667085; --accent:#2563eb;
+    --wordpress:#21759b; --github:#8957e5; --flarum:#e8590c;
+    --dolibarr:#2f80ed; --obsidian:#7c3aed;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  header{padding:26px 24px;background:#374151;color:#fff;
+    border-bottom:1px solid var(--line);
+    display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+  header h1{font-size:19px;margin:0;letter-spacing:.3px}
+  header .dot{width:9px;height:9px;border-radius:50%;background:#2ea043;
+    box-shadow:0 0 0 3px rgba(46,160,67,.2);animation:pulse 2s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  header .meta{margin-left:auto;color:rgba(255,255,255,.65);font-size:12.5px;text-align:right}
+  .wrap{max-width:900px;margin:0 auto;padding:20px 24px 60px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    padding:5px 12px;border-radius:999px;font-size:12.5px;cursor:pointer;
+    user-select:none;transition:.15s;display:flex;align-items:center;gap:6px}
+  .chip .sw{width:8px;height:8px;border-radius:50%}
+  .chip.on{color:var(--text);border-color:var(--accent);background:var(--panel-2)}
+  .chip.off{opacity:.5}
+  #search{flex:1;min-width:160px;background:var(--panel);border:1px solid var(--line);
+    color:var(--text);padding:7px 12px;border-radius:8px;font-size:13px}
+  #search::placeholder{color:var(--muted)}
+  .feed{list-style:none;margin:0;padding:0;position:relative}
+  .feed::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;
+    width:2px;background:var(--line)}
+  .item{position:relative;padding:12px 0 12px 30px}
+  .item::before{content:"";position:absolute;left:2px;top:16px;width:12px;height:12px;
+    border-radius:50%;border:2px solid var(--bg);background:var(--src)}
+  .item .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .badge{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;font-weight:600;
+    padding:2px 7px;border-radius:5px;color:#fff;background:var(--src)}
+  .cat{font-size:11.5px;color:var(--muted)}
+  .time{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .item h3{margin:6px 0 0;font-size:14.5px;font-weight:500}
+  .item h3 a{color:var(--text);text-decoration:none}
+  .item h3 a:hover{color:var(--accent);text-decoration:underline}
+  .item .nolink{color:var(--text)}
+  .item .by{font-size:12px;color:var(--muted);margin-top:3px}
+  .empty{color:var(--muted);text-align:center;padding:40px}
+  footer{color:var(--muted);font-size:11.5px;text-align:center;padding:0 24px 30px}
+</style>
+<script>if(/[?&]noga=1/.test(location.search)){document.cookie='nzrt_noga=1;domain=.nzrtnetwork.com;path=/;max-age=31536000;secure;samesite=lax';}if(document.cookie.indexOf('nzrt_noga=1')>-1){window['ga-disable-G-X67GSYST61']=true;}</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-X67GSYST61"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-X67GSYST61');</script>
+</head>
+<body>
+<header>
+  <span class="dot"></span>
+  <h1>NZRT Activity Dashboard</h1>
+  <div class="meta">
+    <div id="count">–</div>
+    <div id="updated">loading…</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="controls" id="chips"></div>
+  <input id="search" placeholder="Filter by title, author, category…" autocomplete="off">
+  <ul class="feed" id="feed"></ul>
+</div>
+
+<footer>POC · reads <code>activity.json</code> same-origin · auto-refreshes every 60s</footer>
+
+<script>
+const SOURCES = {
+  dolibarr:  {label:"Dolibarr",  color:"#2f80ed"},
+  wordpress: {label:"WordPress", color:"#21759b"},
+  github:    {label:"GitHub",    color:"#8957e5"},
+  flarum:    {label:"Flarum",    color:"#e8590c"},
+  obsidian:  {label:"Obsidian",  color:"#7c3aed"},
+  claude:    {label:"Claude",    color:"#cc785c"},
+  nextcloud: {label:"Nextcloud", color:"#0082c9"}
+};
+const active = new Set(Object.keys(SOURCES));
+let events = [];
+
+function rel(ts){
+  const d = (Date.now() - new Date(ts)) / 1000;
+  if (d < 60)     return "just now";
+  if (d < 3600)   return Math.floor(d/60) + "m ago";
+  if (d < 86400)  return Math.floor(d/3600) + "h ago";
+  if (d < 604800) return Math.floor(d/86400) + "d ago";
+  return new Date(ts).toLocaleDateString();
+}
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function buildChips(){
+  const box = document.getElementById("chips");
+  box.innerHTML = "";
+  for (const [k,v] of Object.entries(SOURCES)){
+    const c = document.createElement("div");
+    c.className = "chip " + (active.has(k) ? "on" : "off");
+    c.innerHTML = `<span class="sw" style="background:${v.color}"></span>${v.label}`;
+    c.onclick = () => { active.has(k) ? active.delete(k) : active.add(k); buildChips(); render(); };
+    box.appendChild(c);
+  }
+}
+
+function render(){
+  const q = document.getElementById("search").value.toLowerCase();
+  const feed = document.getElementById("feed");
+  const rows = events
+    .filter(e => active.has(e.source))
+    .filter(e => !q || (e.title+" "+(e.author||"")+" "+(e.category||"")).toLowerCase().includes(q))
+    .sort((a,b) => new Date(b.ts) - new Date(a.ts));
+
+  document.getElementById("count").textContent = rows.length + " events";
+  feed.innerHTML = rows.length ? "" : '<div class="empty">No matching activity.</div>';
+
+  for (const e of rows){
+    const src = SOURCES[e.source] || {label:e.source, color:"#666"};
+    const li = document.createElement("li");
+    li.className = "item";
+    li.style.setProperty("--src", src.color);
+    const title = e.url
+      ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>`
+      : `<span class="nolink">${esc(e.title)}</span>`;
+    li.innerHTML =
+      `<div class="top">
+         <span class="badge">${esc(src.label)}</span>
+         ${e.category ? `<span class="cat">${esc(e.category)}</span>` : ""}
+         <span class="time">${rel(e.ts)}</span>
+       </div>
+       <h3>${title}</h3>
+       ${e.author ? `<div class="by">by ${esc(e.author)}</div>` : ""}`;
+    feed.appendChild(li);
+  }
+}
+
+async function load(){
+  try{
+    const r = await fetch("activity.json?_=" + Date.now(), {cache:"no-store"});
+    events = await r.json();
+    document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    render();
+  }catch(err){
+    document.getElementById("updated").textContent = "feed unavailable";
+    document.getElementById("feed").innerHTML =
+      '<div class="empty">Could not load activity.json — serve this over HTTP, not file://</div>';
+  }
+}
+
+buildChips();
+document.getElementById("search").addEventListener("input", render);
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
