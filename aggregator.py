@@ -61,7 +61,7 @@ CREATE_DAYS = 30     # backfill creates whose date_creation is within the last N
 CREATE_SCAN = 40     # tickets to scan (newest by rowid) for recent creations
 
 PER_SOURCE   = 10     # cap items pulled per source
-TOTAL_CAP    = 60     # cap the merged feed
+TOTAL_CAP    = 80    # cap the merged feed
 GH_REPOS     = 5      # scan the N most-recently-pushed repos
 GH_COMMITS   = 4      # commits per repo
 VAULT_DAYS   = 14     # only surface notes touched in the last N days
