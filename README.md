@@ -22,7 +22,7 @@ Copy `.env.example` to `.env` and fill it in. `.env` is never committed.
 
 | Source | Feed |
 |--------|------|
-| WOR | `/wp-json/wp/v2/posts` |
+| WOR | `/wp-json/wp/v2/posts` + `/pages` — main site + pei, aca, ics, ite, ncs |
 | FLA | `/public/api/discussions` |
 | DOL | agenda RSS + REST ticket backfill |
 | GIT | `gh` CLI — commits from the 5 most-recently-pushed `NZRTnetwork` repos, private repos included (000OBS, 000LLM) |

@@ -6,7 +6,7 @@ Pulls recent activity from seven sources, normalises to one schema, writes
 activity.json next to index.html. Runs locally on the Windows box (Task
 Scheduler) so it needs no server-side secrets:
 
-  wordpress  -> public WP REST  (/wp-json/wp/v2/posts)
+  wordpress  -> public WP REST  (/wp-json/wp/v2/posts + /pages, main + BUS sites)
   flarum     -> public JSON:API (/public/api/discussions)
   dolibarr   -> keyed agenda RSS (exportkey, NOT the DOLAPIKEY)
   github     -> gh CLI (authenticated, sees private repos)
@@ -45,7 +45,16 @@ CFG       = {**(dotenv_values(LOCAL["SHARED_ENV"]) if LOCAL.get("SHARED_ENV") el
 CREDS     = Path(CFG.get("CREDS") or "creds.html")           # HTML creds page
 VAULT     = Path(CFG.get("VAULT") or "vault")
 
-WP_URL     = "https://nzrtnetwork.com/wp-json/wp/v2/posts?per_page=10&_embed"
+# WOR multisite — main site + BUS sites; posts and pages from each
+WP_SITES   = {
+    "https://nzrtnetwork.com":     "Website",
+    "https://pei.nzrtnetwork.com": "Website · PEI",
+    "https://aca.nzrtnetwork.com": "Website · ACA",
+    "https://ics.nzrtnetwork.com": "Website · ICS",
+    "https://ite.nzrtnetwork.com": "Website · ITE",
+    "https://ncs.nzrtnetwork.com": "Website · NCS",
+}
+WP_TYPES   = {"posts": "post", "pages": "page"}
 FLARUM_URL = "https://forum.nzrtnetwork.com/public/api/discussions?sort=-createdAt&page%5Blimit%5D=10"
 FLARUM_WEB = "https://forum.nzrtnetwork.com/public/d/"
 
@@ -117,19 +126,33 @@ def _dt_value(section, label):
 
 # ---------------------------------------------------------------- sources
 def from_wordpress():
-    r = requests.get(WP_URL, headers=UA, timeout=TIMEOUT)
-    r.raise_for_status()
-    out = []
-    for p in r.json():
-        emb = p.get("_embedded", {}).get("author", [{}])
-        author = emb[0].get("name") if emb else None
-        out.append({
-            "source": "wordpress", "type": "post",
-            "title": re.sub("<[^>]+>", "", p["title"]["rendered"]).strip(),
-            "url": p.get("link", ""), "author": author,
-            "category": "Website", "ts": iso(datetime.fromisoformat(p["date_gmt"] + "+00:00")),
-        })
-    return out
+    out, errs = [], []
+    for site, label in WP_SITES.items():
+        for path, kind in WP_TYPES.items():
+            try:
+                r = requests.get(f"{site}/wp-json/wp/v2/{path}",
+                                 params={"per_page": PER_SOURCE, "orderby": "date",
+                                         "order": "desc", "_embed": "author"},
+                                 headers=UA, timeout=TIMEOUT)
+                r.raise_for_status()
+            except requests.RequestException as e:
+                errs.append(f"{site}/{path}: {e}")
+                continue
+            for p in r.json():
+                emb = p.get("_embedded", {}).get("author", [{}])
+                author = emb[0].get("name") if emb else None
+                out.append({
+                    "source": "wordpress", "type": kind,
+                    "title": re.sub("<[^>]+>", "", p["title"]["rendered"]).strip(),
+                    "url": p.get("link", ""), "author": author,
+                    "category": label, "ts": iso(datetime.fromisoformat(p["date_gmt"] + "+00:00")),
+                })
+    if errs and not out:
+        raise RuntimeError("; ".join(errs))
+    for e in errs:
+        print(f"  wordpress  WARN {e}")
+    out.sort(key=lambda e: e["ts"], reverse=True)
+    return out[:PER_SOURCE]
 
 
 def from_flarum():
