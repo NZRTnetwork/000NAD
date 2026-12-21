@@ -6,15 +6,15 @@
 <title>NZRT Activity Dashboard</title>
 <style>
   :root{
-    --bg:#e4e7ec; --panel:#ffffff; --panel-2:#eef1f5; --line:#d0d5dd;
-    --text:#1f2937; --muted:#667085; --accent:#2563eb;
-    --wordpress:#21759b; --github:#8957e5; --flarum:#e8590c;
-    --dolibarr:#2f80ed; --obsidian:#7c3aed;
+    --bg:#14171b; --panel:#1c2127; --panel-2:#20262d; --line:#2a313a;
+    --text:#e7ebf0; --muted:#9aa4b0; --accent:#2f6fed;
+    --wordpress:#2f6fed; --github:#22508f; --flarum:#2f6fed;
+    --dolibarr:#2f6fed; --obsidian:#22508f;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
     font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
-  header{padding:26px 24px;background:#374151;color:#fff;
+  header{padding:26px 24px;background:#000000;color:#fff;
     border-bottom:1px solid var(--line);
     display:flex;flex-wrap:wrap;align-items:center;gap:14px}
   header h1{font-size:19px;margin:0;letter-spacing:.3px}
@@ -76,13 +76,13 @@
 
 <script>
 const SOURCES = {
-  dolibarr:  {label:"Dolibarr",  color:"#2f80ed"},
-  wordpress: {label:"WordPress", color:"#21759b"},
-  github:    {label:"GitHub",    color:"#8957e5"},
-  flarum:    {label:"Flarum",    color:"#e8590c"},
-  obsidian:  {label:"Obsidian",  color:"#7c3aed"},
-  claude:    {label:"Claude",    color:"#cc785c"},
-  nextcloud: {label:"Nextcloud", color:"#0082c9"}
+  dolibarr:  {label:"Dolibarr",  color:"#2f6fed"},
+  wordpress: {label:"WordPress", color:"#2f6fed"},
+  github:    {label:"GitHub",    color:"#22508f"},
+  flarum:    {label:"Flarum",    color:"#2f6fed"},
+  obsidian:  {label:"Obsidian",  color:"#22508f"},
+  claude:    {label:"Claude",    color:"#22508f"},
+  nextcloud: {label:"Nextcloud", color:"#2f6fed"}
 };
 const active = new Set(Object.keys(SOURCES));
 let events = [];
@@ -117,11 +117,15 @@ function render(){
     .filter(e => !q || (e.title+" "+(e.author||"")+" "+(e.category||"")).toLowerCase().includes(q))
     .sort((a,b) => new Date(b.ts) - new Date(a.ts));
 
-  document.getElementById("count").textContent = rows.length + " events";
+  const now = Date.now();
+  const in24 = rows.filter(e => (now - new Date(e.ts)) < 86400000).length;
+  document.getElementById("count").textContent = in24 + " in 24h";
+  document.getElementById("updated").textContent =
+    rows.length ? "latest " + rel(rows[0].ts) : "no activity";
   feed.innerHTML = rows.length ? "" : '<div class="empty">No matching activity.</div>';
 
   for (const e of rows){
-    const src = SOURCES[e.source] || {label:e.source, color:"#666"};
+    const src = SOURCES[e.source] || {label:e.source, color:"#1c2127"};
     const li = document.createElement("li");
     li.className = "item";
     li.style.setProperty("--src", src.color);
@@ -144,8 +148,7 @@ async function load(){
   try{
     const r = await fetch("activity.json?_=" + Date.now(), {cache:"no-store"});
     events = await r.json();
-    document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
-    render();
+    render();   // render() sets #count and #updated from the data itself
   }catch(err){
     document.getElementById("updated").textContent = "feed unavailable";
     document.getElementById("feed").innerHTML =
