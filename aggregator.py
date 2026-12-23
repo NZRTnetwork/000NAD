@@ -180,11 +180,11 @@ def dolibarr_feed_url():
 
 
 def dolibarr_api_key():
-    """First agent DOLAPIKEY (40-hex) from the DOL creds section — read-only ticket access."""
-    m = re.search(r"[0-9a-f]{40}", _creds_section("dol"))
-    if not m:
-        raise RuntimeError("no Dolibarr DOLAPIKEY found in the creds page")
-    return m.group(0)
+    """DOLIBARR_API_KEY from .env / SHARED_ENV — used for ticket GETs only."""
+    key = CFG.get("DOLIBARR_API_KEY")
+    if not key:
+        raise RuntimeError("DOLIBARR_API_KEY not set in .env")
+    return key
 
 
 def dolibarr_closures(have_refs):
